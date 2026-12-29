@@ -1,0 +1,35 @@
+{
+  "run_id": "20261228_2105",
+  "probe_name": "probe39-ytguard3-20261228_2105",
+  "probe_url": "http://192.168.1.132:8799/probe39-ytguard3-20261228_2105.html",
+  "faas_fn": "ytredeploy_20261228_2105.js",
+  "module_local": "C:\\Users\\Usuario\\AppData\\Local\\Temp\\opencode\\tvprobe\\ytadblock\\redeploy_module_20261228_2105.js",
+  "result_file": "C:\\Users\\Usuario\\AppData\\Local\\Temp\\opencode\\tvprobe\\up\\ytredeploy_result_20261228_2105.json",
+  "plain_sha": "4ba86f2e727bb07feada6a89fad5626357832b878c2af4e19f8cbc7a63533478",
+  "plain_size": 1131914,
+  "plain_body_len": 1125796,
+  "hook_sha": "7a247bd0d94ffedace2c84faaf1164077432136ab1aff465d26dc8774eafdebb",
+  "files": [
+    {
+      "name": "guard.js",
+      "path": "/ytadblock/guard.js",
+      "mode": 420,
+      "sha256": "83427e3ea0e02d59a1dd0965016d0b9152029bb7d02bcf9a92c969ff53d1fe45",
+      "size": 26932
+    },
+    {
+      "name": "boot_guard.sh",
+      "path": "/ytadblock/boot_guard.sh",
+      "mode": 493,
+      "sha256": "aa2a132a4f525e124f09f79b154a9fb73567dadf541953d83782a12111267668",
+      "size": 2874
+    },
+    {
+      "name": "hook.js",
+      "path": "/ytadblock/hook.js",
+      "mode": 420,
+      "sha256": "7a247bd0d94ffedace2c84faaf1164077432136ab1aff465d26dc8774eafdebb",
+      "size": 50173
+    }
+  ]
+}
