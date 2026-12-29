@@ -1,185 +1,102 @@
-# BaluluTube / YouTube nativo (VIDAA) - Fix v3
+# BaluluTube YouTube AdBlock para VIDAA
 
-Fecha: 2026-12-28 (paquete generado 2026-12-29)
-TV: Hisense VIDAA (IP `192.168.1.128`)
-PC: `192.168.1.132`
-App objetivo: **YouTube nativo** (`appId 3`, nombre `youtube`) — **sin wrapper, sin `yt-tv.html`, sin apps alternativas**.
+Hook y guard para modificar la respuesta de la aplicación nativa de YouTube en televisores Hisense VIDAA. El proyecto está orientado a bloquear determinados elementos de la interfaz y mantener la reproducción de vídeos sin sustituir la aplicación oficial por un wrapper.
 
----
+> Este proyecto modifica archivos de caché y el comportamiento de una aplicación del sistema. Debe utilizarse únicamente en dispositivos propios o administrados con autorización. No se garantiza compatibilidad con todas las versiones de VIDAA o YouTube.
 
-## Qué pediste
+## Qué hace
 
-- YouTube nativo (`appId 3`) solamente.
-- Que los videos carguen y se puedan ver.
-- Que abajo del video NO quede vacío/desaparecido.
-- Bloquear: anuncios, Shorts, recomendaciones/autoplay, comentarios, subtítulos.
-- Sin romper nada, sin PIN (0 PIN), estable.
-- No molestar la TV mientras ves YouTube.
-- Extra: cambiar el logo de YouTube al entrar por el logo BaluluTube adjunto.
+El hook filtra las respuestas JSON que procesa YouTube y elimina o modifica elementos concretos:
 
-## Síntoma
+- anuncios y espacios publicitarios;
+- Shorts y entradas que abren contenido de tipo Shorts;
+- autoplay y pantallas de reproducción automática;
+- paneles y botones de comentarios;
+- subtítulos y controles de captions;
+- determinados elementos publicitarios de la navegación.
 
-Al abrir un video, el video funcionaba, pero **debajo del video no salía nada** (área vacía/desaparecida).
+El contenido normal de la pantalla de reproducción y de la sección de vídeos relacionados se conserva. Esto evita que la zona situada debajo del vídeo quede vacía mientras se aplican los filtros.
 
-## Causa raíz (confirmada)
+El hook se instala de forma idempotente: si se evalúa más de una vez, no vuelve a envolver las funciones globales ni duplica el filtrado.
 
-El hook anterior (**v2**) limpiaba demasiado:
+## Cómo funciona
 
-- Borraba `singleColumnWatchNextResults.pivot.sectionListRenderer.contents` y `continuations`.
-- Borraba `twoColumnWatchNextResults.secondaryResults.secondaryResults.results/continuations`.
-- Además quitaba shelves de recomendaciones por patrón de título (`isRecommendationShelfEntry`), lo cual era demasiado agresivo.
+El flujo está compuesto por cuatro partes:
 
-Eso eliminaba la UI de "lo de abajo" / watch-next, dejando el área vacía.
+1. **Hook de YouTube** (`hook/ytadblock_hook.js`): intercepta y filtra datos recibidos por la aplicación. También expone estadísticas básicas y una API interna para las pruebas.
+2. **Guard** (`guard/guard.js`): localiza entradas `m=base` de la caché SimpleCache de Cobalt, conserva una copia de seguridad y crea una versión sin compresión con el hook antepuesto. Solo modifica la caché cuando YouTube no está ejecutándose.
+3. **Scripts de arranque y diagnóstico** (`guard/boot_guard.sh` y `guard/cachecheck_root.sh`): ejecutan el guard al iniciar o ayudan a comprobar el estado de la caché sin aplicar cambios innecesarios.
+4. **Herramientas de despliegue y servidor de pruebas** (`deploy/` y `server/server.js`): generan paquetes de redeploy y sirven recursos o reciben resultados de sondas dentro de una red local.
 
-## Qué se cambió (fix v3)
+El guard evita comprimir datos durante la ejecución en el televisor para reducir problemas de compatibilidad con versiones antiguas del entorno Node disponible en algunos dispositivos VIDAA. Antes de modificar una entrada, guarda una copia original en el directorio de backup configurado en el televisor y valida la estructura de la caché después de escribirla.
 
-Archivo principal: `hook/ytadblock_hook.js` (`HOOK_VERSION = 3`).
+## Estructura del repositorio
 
-Cambios concretos:
+```text
+appinfo/   Ejemplos y referencias de configuración de aplicaciones VIDAA.
+deploy/    Generación de módulos y scripts de redeploy.
+guard/     Guard de caché, arranque y diagnóstico.
+hook/      Hook de YouTube y pruebas automatizadas.
+logo/      Logo opcional utilizado por las referencias de Appinfo.
+server/    Servidor local para probes, informes y cargas.
+```
 
-- **Se conserva** el contenido de watch-next/pivot (`singleColumnWatchNextResults...contents`) para que no quede vacío debajo del video.
-- **Se conserva** `secondaryResults` (watch-next) en vez de vaciarlo completo.
-- **Se bloquea** autoplay/endScreen:
-  - elimina `autoplay` en `singleColumnWatchNextResults`
-  - elimina `autoplay` y `endScreen` en `twoColumnWatchNextResults`
-  - en `playerOverlayRenderer`: elimina `autoplay`/`endScreen` y fuerza `isAutoplayEnabled = false`
-- **Se eliminan** botones/paneles de comentarios y subtítulos (captions) de la UI.
-- **Se mantienen** filtros de anuncios/Shorts.
-- **Se desactiva** el borrado agresivo de shelves por título (`isRecommendationShelfEntry` devuelve `false`) para no vaciar la home/watch UI.
-- Se añade contador `autoplay` en stats del hook.
+## Requisitos
 
-También se actualizó el test: `hook/test_hook.test.mjs`.
+- Televisor Hisense VIDAA compatible y acceso autorizado a sus archivos o mecanismos de administración.
+- Node.js para ejecutar el hook, el servidor y las pruebas.
+- Python 3 para generar artefactos de despliegue.
+- Una forma segura de transferir los archivos al dispositivo y restaurarlos si fuera necesario.
 
-## Archivos incluidos (los necesarios)
+Las rutas, direcciones IP, nombres de host y métodos de acceso dependen de cada instalación. No se incluyen valores específicos porque no son universales y pueden exponer información de la red local.
 
-- `hook/ytadblock_hook.js` — hook v3 (la corrección real).
-- `hook/test_hook.test.mjs` — pruebas del hook (15/15 OK).
-- `guard/guard.js` — guard v3 (aplica/parchea cache Kabuki `m=base` en SimpleCache a entrada plain con el hook, con backup/state/repair; **no** comprime en runtime).
-- `guard/boot_guard.sh` — watcher/boot guard v3.
-- `guard/cachecheck_root.sh` — diagnóstico root no intrusivo (cache/target/storage).
-- `deploy/build_redeploy.py` — genera módulo/script de redeploy y calcula SHA.
-- `deploy/redeploy_info_20261228_2105.json` — metadata del build 2105.
-- `deploy/redeploy_module_20261228_2105.js` — módulo FaaS generado para redeploy 2105.
-- `deploy/redeploy_20261228_2105.sh` — script root generado para redeploy 2105.
-- `server/server.js` — server local de probes/upload (puerto 8799, auto-restaura YouTube al terminar probe).
-- `appinfo/Appinfo.orig.json` — Appinfo original capturada (referencia).
-- `appinfo/Appinfo.balulutube.json` — ejemplo con logo BaluluTube (referencia, **NO aplicado a la TV**).
-- `logo/BaluluTube-logo.jpeg` — logo BaluluTube que adjuntaste.
-- `README.md` — este documento.
+## Pruebas
 
-## Paso a paso (exactamente lo que se hizo)
+Desde la raíz del repositorio:
 
-1. **Revisé el síntoma**: confirmaste que "abajo del video no sale nada".
-2. **Inspeccioné el hook v2** (`ytadblock_hook.js`) y confirmé la causa: se vaciaban `contents/continuations` de watch-next y se removían shelves de recomendaciones por título.
-3. **Probé con fixture real** de watch-next (fixture capturado) para ver el efecto del filtro sobre la respuesta.
-4. **Parcheé el hook a v3**:
-   - quité el vaciado de `pivot.sectionListRenderer.contents/continuations`;
-   - quité el vaciado de `secondaryResults.results/continuations`;
-   - mantuve el borrado de `autoplay`/`endScreen` y `isAutoplayEnabled=false` en overlay;
-   - desactivé `isRecommendationShelfEntry()` (return `false`);
-   - subí `HOOK_VERSION` a 3 y añadí `autoplay` en stats.
-5. **Actualicé los tests** para reflejar el comportamiento correcto (watch-next visible; autoplay bloqueado; shorts/comentarios/captions fuera; shelves normales conservadas).
-6. **Ejecuté tests**:
-   - Comando: `node --test C:\Users\Usuario\AppData\Local\Temp\opencode\ytadblock\test_hook.test.mjs`
-   - Resultado: **15 passed, 0 failed**.
-7. **Sincronicé el hook** al directorio que usa el redeploy (`tvprobe/ytadblock/hook.js`) y generé el build:
-   - Comando: `python -X utf8 build_redeploy.py 20261228_2105`
-   - Build 2105 generado (hashes abajo).
-8. **Lancé el probe de redeploy** (sin tocar YouTube manualmente de forma invasiva; el server auto-restaura a appId 3 cuando el probe termina):
-   - `POST http://192.168.1.132:8000/api/app`
-   - Body: `{"appId":"vidaa-recon","name":"Recon","url":"http://192.168.1.132:8799/probe39-ytguard3-20261228_2105.html","storeType":0}`
-9. **Verifiqué estado TV**: la TV quedó en YouTube nativo `appId 3`.
-10. **Confirmación tuya**: dijiste "mentira si que funcion perdona" / que ya funcionaba. ✅
+```bash
+node --test hook/test_hook.test.mjs
+```
 
-## Build / hashes (redeploy 2105)
+Las pruebas cubren, entre otros casos:
 
-- Run: `20261228_2105`
-- Probe: `http://192.168.1.132:8799/probe39-ytguard3-20261228_2105.html`
-- Módulo FaaS: `ytredeploy_20261228_2105.js`
-- Resultado esperado (upload): `C:\Users\Usuario\AppData\Local\Temp\opencode\tvprobe\up\ytredeploy_result_20261228_2105.json`
-- hook sha256: `7a247bd0d94ffedace2c84faaf1164077432136ab1aff465d26dc8774eafdebb`
-- plain target sha256 esperado: `4ba86f2e727bb07feada6a89fad5626357832b878c2af4e19f8cbc7a63533478`
-- plain size: `1131914` bytes (plain body len `1125796`)
+- filtrado de anuncios;
+- eliminación de Shorts;
+- eliminación de comentarios y subtítulos;
+- bloqueo del autoplay;
+- conservación del contenido de watch-next y de las recomendaciones normales;
+- instalación idempotente del hook;
+- compilación del hook junto con el bundle de YouTube usado en las fixtures.
 
-## Estado actual / importante
+El fixture de watch-next utilizado por las pruebas no forma parte de esta copia del repositorio en algunos entornos. Si falta, la prueba que lo necesita fallará hasta que se añada el fixture correspondiente.
 
-- **Confirmado por ti**: el video ya carga/funciona.
-- **Estado TV observado**: YouTube nativo `appId 3` (`name youtube`).
-- **NO confirmado por archivo de resultado**: no apareció `ytredeploy_result_20261228_2105.json` en `tvprobe/up`.
-  - Eso significa que el redeploy 2105 no dejó evidencia de upload en esta sesión.
-  - Pero como confirmaste que ya funciona y estabas viendo YouTube, **no se forzó otra prueba intrusiva**.
-- Antes de v3, el target real observado era:
-  - `/var/local/youtube/.cache/cobalt/uncompiled_js/07a4c24d3c7bbe00_0`
-  - sha256 `99598bce0dc0a2cb6a2af5a84d9b1f274597575a59eeadaca1678f38c6839051` (1130217 bytes)
+## Despliegue y rollback
 
-## Cómo verificar (cuando no moleste)
+Los archivos de `deploy/` son artefactos generados para una instalación concreta. Antes de usarlos, hay que revisar sus rutas, nombres de aplicación, versión de VIDAA y método de transferencia. No deben ejecutarse a ciegas en otro televisor.
 
-### Verificación suave (recomendada)
-1. Confirmar si existe el resultado:
-   - `C:\Users\Usuario\AppData\Local\Temp\opencode\tvprobe\up\ytredeploy_result_20261228_2105.json`
-2. Si existe, revisar que el target SHA sea `4ba86f2e...63533478`.
-3. En la TV (nativa appId 3): abrir un video y comprobar:
-   - el video reproduce
-   - debajo del video se ven cosas (watch-next), no está vacío
-   - no hay Shorts
-   - no hay botón/panel de comentarios
-   - no hay subtítulos forzados/botón captions
-   - no hay autoplay/endScreen empujando otro video
+Recomendaciones generales:
 
-### Verificación root no intrusiva (si hace falta)
-- Usar `guard/cachecheck_root.sh` / el flujo de cachecheck ya usado (superwatch/phoenix upload) para comparar SHA real del target.
-- **No** reiniciar TV ni recargar agresivamente mientras estás viendo.
+1. Hacer una copia de seguridad de la caché original.
+2. Verificar que YouTube no esté en ejecución antes de modificarla.
+3. Transferir el hook y el guard respetando permisos y propietario.
+4. Ejecutar primero un diagnóstico no destructivo.
+5. Probar la reproducción de un vídeo y la interfaz situada debajo.
+6. Conservar el backup para poder restaurar la entrada original si la aplicación no inicia o aparecen errores.
 
-## Cómo desplegar de nuevo (si hiciera falta)
+El rollback debe restaurar la entrada original desde el backup creado por el guard, limpiar los índices de caché afectados y volver a iniciar YouTube siguiendo el procedimiento específico del dispositivo.
 
-Solo si el fix no está aplicado:
+## Logo opcional
 
-1. Arranca el server de probes (si no está): `node C:\Users\Usuario\AppData\Local\Temp\opencode\tvprobe\server.js` (puerto 8799).
-2. Lanza el probe 2105 por la API del control remoto:
-   - `POST http://192.168.1.132:8000/api/app`
-   - body: `{"appId":"vidaa-recon","name":"Recon","url":"http://192.168.1.132:8799/probe39-ytguard3-20261228_2105.html","storeType":0}`
-3. Espera el upload `ytredeploy_result_20261228_2105.json`.
-4. El server está configurado para auto-restaurar YouTube (`appId 3`) cuando el probe termina.
+`logo/BaluluTube-logo.jpeg` y `appinfo/Appinfo.balulutube.json` son recursos de referencia para personalizar una entrada de launcher compatible. No cambian automáticamente el icono de la aplicación nativa de YouTube: la disponibilidad de esa personalización depende del launcher y de la versión de VIDAA.
 
-## Rollback (si algo sale mal)
+## Limitaciones
 
-- El guard v3 hace backup del target en `/APPS/.ytadblock/backup/` y guarda estado en `/APPS/.ytadblock/state.json`.
-- Rollback manual (por root shell/superwatch): restaurar el backup guardado para el target `07a4c24d3c7bbe00_0` y borrar/restaurar la entrada de SimpleCache correspondiente, luego relanzar YouTube.
-- También existe el backup original antiguo: `07a4c24d3c7bbe00_0.origbak` (referencia histórica; usar con cuidado).
-- No borrar `/APPS/.ytadblock/` sin tener claro el rollback.
+- YouTube y VIDAA pueden cambiar el formato de sus respuestas o de la caché en cualquier actualización.
+- El hook no sustituye el servidor de YouTube ni garantiza el bloqueo de todos los anuncios.
+- La compatibilidad depende de la versión del firmware, la aplicación y el entorno JavaScript del televisor.
+- Las operaciones sobre la caché del sistema pueden impedir que YouTube arranque si se realizan con rutas, permisos o backups incorrectos.
+- El servidor incluido está pensado para una red local de confianza; no debe exponerse directamente a Internet.
 
-## Extra: logo BaluluTube (lo que pediste)
+## Licencia y responsabilidad
 
-Incluí tu logo en `logo/BaluluTube-logo.jpeg` (es el que adjuntaste).
-
-### Lo que SÍ dejé preparado (seguro, sin tocar la TV en vivo)
-
-- Copié el logo para servirlo desde el probe server del PC:
-  - `C:\Users\Usuario\AppData\Local\Temp\opencode\tvprobe\BaluluTube-logo.jpeg`
-  - URL local (mientras corre el server 8799): `http://192.168.1.132:8799/BaluluTube-logo.jpeg`
-- Dejé `appinfo/Appinfo.balulutube.json` con ejemplo de `Image` apuntando a ese logo para la entrada YouTube (referencia).
-
-### Lo que NO toqué en la TV (a propósito)
-
-- **No cambié el icono del YouTube nativo en la TV** ahora mismo.
-- Motivos (para no romper nada / no molestarte):
-  - Estabas viendo YouTube y pediste no molestar.
-  - El YouTube que usas es el **nativo appId 3 (sistema/store)**: su icono de launcher/splash no se controla de forma segura con este `Appinfo.orig.json`.
-  - `Appinfo.orig.json` apunta a `192.168.1.131:8088` (otro host) y parece config custom antigua; aplicarla a ciegas puede romper el lanzamiento.
-  - El launcher de VIDAA puede cachear iconos y requerir reinicio/refresh para verse (y no conviene reiniciar ahora).
-
-### Cómo aplicarlo (cuando quieras, con calma)
-
-- Si ese `Appinfo` lo usa un launcher/custom home tuyo servido por `192.168.1.131:8088`, reemplaza allí el icono `icon-yt-native.png` por el logo BaluluTube (o cambia la URL en ese Appinfo al recurso nuevo) y refresca el launcher.
-- Si quieres que el icono del **nativo appId 3** cambie en el launcher de VIDAA, eso ya es un cambio del sistema/paquete de app en TV (más delicado). Conviene hacerlo aparte, con backup y sin estar viendo YouTube.
-
-## Notas de seguridad / estabilidad
-
-- 0 PIN / sin tocar PIN.
-- No se usó wrapper local ni app alternativa: YouTube nativo appId 3.
-- El server de probes auto-restaura YouTube al terminar probe (para no dejar la TV en otra app).
-- No hacer reboot mientras ves YouTube.
-- Guard v3 no usa `zlib.brotliCompressSync` en runtime (crashea en TV Node viejo).
-
----
-Hecho para dejarlo claro, estable y recuperable.
+Consulta los archivos del repositorio para conocer las condiciones aplicables. El uso de este proyecto se realiza bajo responsabilidad de quien lo instala y administra.
